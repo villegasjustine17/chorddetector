@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Guitar Note Finder with Spectrum and Chord Detection</title>
+
+    <!-- Load Tailwind CSS -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+
+        /* Custom styles for the tuning aesthetic */
+
+        body {
+
+            font-family: 'Inter', sans-serif;
+
+            background-color: #1a1a2e; /* Deep purple/blue background */
+
+            color: #ffffff;
+
+            min-height: 100vh;
+
+        }
+
+        .tuner-container {
+
+            width: 100%;
+
+            max-width: 600px;
+
+            background: #2a2a4a; /* Darker central element */
+
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(255, 255, 255, 0.1);
+
+            border: 4px solid #4a4a7a;
+
+            position: relative;
+
+            overflow: hidden;
+
+            border-radius: 1.5rem; /* rounded-3xl equivalent */
+
+        }
+
+        .tuner-display {
+
+            display: flex;
+
+            flex-direction: column;
+
+            align-items: center;
+
+            justify-content: center;
+
+            padding-top: 2rem;
+
+            position: relative;
+
+            height: 250px;
+
+        }
+
+        .note-text {
+
+            font-size: 6rem;
+
+            font-weight: 800;
+
+            text-shadow: 0 0 15px rgba(100, 200, 255, 0.5);
+
+            line-height: 1;
+
+        }
+
+        .frequency-text {
+
+            font-size: 1.5rem;
+
+            color: #ccc;
+
+            margin-top: 10px;
+
+        }
+
+        .cents-indicator {
+
+            position: absolute;
+
+            bottom: 20px;
+
+            width: 90%;
+
+            height: 10px;
+
+            background: #3c3c6e;
+
+            border-radius: 5px;
+
+            overflow: hidden;
+
+        }
+
+        .cents-needle {
+
+            position: absolute;
+
+            top: 0;
+
+            bottom: 0;
+
+            width: 2px;
+
+            left: 50%;
+
+            background: white;
+
+            z-index: 10;
+
+        }
+
+        .cents-bar {
+
+            height: 100%;
+
+            width: 50%; /* Initial width */
+
+            background-color: #555;
+
+            transition: background-color 0.2s;
+
+        }
+
+        .tuner-button {
+
+            transition: all 0.2s;
+
+        }
+
+        .tuner-button:hover {
+
+            box-shadow: 0 0 15px rgba(200, 255, 255, 0.5);
+
+            transform: translateY(-2px);
+
+        }
+
+        /* Custom needle effect */
+
+        .cents-marker {
+
+            width: 20px;
+
+            height: 20px;
+
+            background-color: #fca5a5; /* Red */
+
+            border-radius: 50%;
+
+            position: absolute;
+
+            top: 50%;
+
+            transform: translateY(-50%);
+
+            transition: left 0.1s ease-out;
+
+            box-shadow: 0 0 10px #f87171;
+
+            z-index: 20;
+
+        }
+
+        /* Canvas for Spectrum */
+
+        #frequencyCanvas {
+
+            width: 100%;
+
+            height: 150px;
+
+            background: #1e1e3f;
+
+            border-top: 2px solid #4a4a7a;
+
+        }
+
+        /* Responsive adjustments for tuner display */
+
+        @media (max-width: 640px) {
+
+            .tuner-container {
+
+                max-width: 100%;
+
+            }
+
+            .note-text {
+
+                font-size: 4rem;
+
+            }
+
+            .frequency-text {
+
+                font-size: 1.25rem;
+
+            }
+
+        }
+
+    </style>
+
+</head>
+
+<body class="flex flex-col items-center justify-center p-4">
+
+ 
+
+    <main class="w-full max-w-2xl text-center">
+
+        <h1 class="text-3xl font-extrabold mb-4 text-cyan-400">Polyphonic Guitar Chord Detector</h1>
+
+        <p class="text-gray-400 mb-8">Play a chord to see the detected fundamental notes and the resulting chord name.</p>
+
+ 
+
+        <!-- Main Tuner Container -->
+
+        <div class="tuner-container mx-auto">
+
+            <!-- Tuner Display Area (Monophonic Pitch and Cents) -->
+
+            <div id="tunerDisplay" class="tuner-display">
+
+                <div id="statusMessage" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-gray-400">
+
+                    Awaiting Audio Input...
+
+                </div>
+
+ 
+
+                <!-- Monophonic Note Name (e.g., A4) -->
+
+                <div id="noteName" class="note-text text-cyan-300">--</div>
+
+ 
+
+                <!-- Octave and Sharp/Flat indicator -->
+
+                <div id="pitchInfo" class="frequency-text text-gray-300">-- Hz (Monophonic)</div>
+
+ 
+
+                <!-- Cent Deviation Indicator -->
+
+                <div class="cents-indicator">
+
+                    <div id="centsBar" class="cents-bar" style="width: 50%; background-color: #555;"></div>
+
+                    <div class="cents-needle"></div>
+
+                    <div id="centsMarker" class="cents-marker" style="left: 50%;"></div>
+
+                </div>
+
+            </div>
+
+ 
+
+            <!-- Polyphonic Output -->
+
+            <div class="p-4 border-t-2 border-[#4a4a7a] bg-[#1e1e3f]">
+
+                <div id="notesOutput" class="text-lg font-semibold text-yellow-300">Notes Detected: --</div>
+
+                <div id="chordOutput" class="text-3xl font-extrabold mt-1 text-pink-300">CHORD: --</div>
+
+            </div>
+
+ 
+
+            <!-- Frequency Spectrum Visualization -->
+
+            <canvas id="frequencyCanvas" width="600" height="150"></canvas>
+
+        </div>
+
+ 
+
+        <div class="mt-8">
+
+            <button id="startButton" class="tuner-button bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-8 rounded-full shadow-lg">
+
+                Start Listening
+
+            </button>
+
+            <button id="stopButton" class="tuner-button bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-8 rounded-full shadow-lg ml-4 hidden">
+
+                Stop Listening
+
+            </button>
+
+        </div>
+
+ 
+
+        <div class="mt-8 p-4 bg-gray-700 rounded-xl text-left shadow-xl">
+
+            <h2 class="text-xl font-semibold mb-2 text-yellow-300">How Chord Detection Works</h2>
+
+            <p class="text-gray-300 text-sm">
+
+                The app analyzes the **Frequency Spectrum** (bottom graph) to find multiple strong fundamental frequencies while filtering out loud harmonics/overtones. The detected notes are then compared against musical rules to determine the chord (e.g., C, E, G = C Major). Detection accuracy depends highly on microphone quality and sound clarity.
+
+            </p>
+
+        </div>
+
+    </main>
+
+ 
+
+    <script>
+
+        // --- Global Constants and State ---
+
+        let audioContext = null;
+
+        let analyser = null;
+
+        let mediaStreamSource = null;
+
+        let rafId = null;
+
+        let timeDomainBuffer = null;
+
+        let frequencyData = null;
+
+        const A4 = 440;
+
+        const NoteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+        const MIN_FREQ = 60; // E2 (82.41 Hz) - lower bound for guitar
+
+        const MAX_FREQ = 1200; // Upper bound
+
+        const MIN_AMPLITUDE = 0.01; // Minimum RMS to start processing
+
+        const PEAK_THRESHOLD = 180; // Minimum loudness (0-255) for a peak to be considered a note
+
+        const FFT_SIZE = 4096;
+
+        const FREQUENCY_RESOLUTION = 0; // Calculated in startListening
+
+ 
+
+        // --- DOM Elements ---
+
+        const startButton = document.getElementById('startButton');
+
+        const stopButton = document.getElementById('stopButton');
+
+        const statusMessage = document.getElementById('statusMessage');
+
+        const noteNameDisplay = document.getElementById('noteName');
+
+        const pitchInfoDisplay = document.getElementById('pitchInfo');
+
+        const centsBar = document.getElementById('centsBar');
+
+        const centsMarker = document.getElementById('centsMarker');
+
+        const notesOutput = document.getElementById('notesOutput');
+
+        const chordOutput = document.getElementById('chordOutput');
+
+        const canvas = document.getElementById('frequencyCanvas');
+
+        const ctx = canvas.getContext('2d');
+
+        const canvasWidth = canvas.width;
+
+        const canvasHeight = canvas.height;
+
+ 
+
+        // --- Helper Functions: Pitch Detection (Monophonic Autocorrelation) ---
+
+ 
+
+        function autoCorrelate(buffer, sampleRate) {
+
+            const bufLength = buffer.length;
+
+            let best_offset = -1;
+
+            let best_correlation = -1;
+
+            let rms = 0;
+
+            for (let i = 0; i < bufLength; i++) { rms += buffer[i] * buffer[i]; }
+
+            rms = Math.sqrt(rms / bufLength);
+
+            if (rms < MIN_AMPLITUDE) return 0;
+
+ 
+
+            const maxCorr = bufLength / 2;
+
+            const correlation = new Array(maxCorr).fill(0);
+
+            for (let i = 0; i < maxCorr; i++) {
+
+                for (let j = 0; j < maxCorr; j++) {
+
+                    correlation[i] += buffer[j] * buffer[j + i];
+
+                }
+
+                if (correlation[i] > best_correlation) {
+
+                    best_correlation = correlation[i];
+
+                    best_offset = i;
+
+                }
+
+            }
+
+            if (best_offset === -1 || best_offset === 0) return 0;
+
+            const frequency = sampleRate / best_offset;
+
+            if (frequency < MIN_FREQ || frequency > MAX_FREQ) return 0;
+
+            return frequency;
+
+        }
+
+ 
+
+        // --- Helper Functions: Note Conversion ---
+
+ 
+
+        /**
+
+         * Converts a frequency (Hz) into a musical note, returning pitch class index (0-11)
+
+         * @returns {{note: string, frequency: number, cents: number, pitchClass: number}}
+
+         */
+
+        function getNoteInfo(frequency) {
+
+            const n = 12 * Math.log2(frequency / A4);
+
+            const nearestNote = Math.round(n);
+
+            const targetFrequency = A4 * Math.pow(2, nearestNote / 12);
+
+            const cents = 1200 * Math.log2(frequency / targetFrequency);
+
+ 
+
+            const pitchClass = (nearestNote + 9) % 12; // 0=C, 1=C#... 9=A
+
+            const noteIndex = pitchClass < 0 ? pitchClass + 12 : pitchClass;
+
+            const note = NoteNames[noteIndex];
+
+            const octave = Math.floor((nearestNote + 9) / 12) + 4;
+
+ 
+
+            return {
+
+                note: note + octave,
+
+                frequency: targetFrequency,
+
+                cents: cents,
+
+                pitchClass: noteIndex
+
+            };
+
+        }
+
+ 
+
+        // --- Core Polyphonic Detection Logic ---
+
+ 
+
+        /**
+
+         * Identifies fundamental frequencies by finding peaks and filtering harmonics.
+
+         * @returns {Array<number>} Array of fundamental frequencies (in Hz).
+
+         */
+
+        function identifyFundamentalFrequencies(sampleRate) {
+
+            const bufferLength = analyser.frequencyBinCount;
+
+            const fundamentals = [];
+
+            const detectedPeaks = [];
+
+            const tolerance = 0.005; // 0.5% tolerance for harmonic match
+
+ 
+
+            // 1. Find potential peaks (local maxima)
+
+            for (let i = 2; i < bufferLength - 2; i++) {
+
+                const currentMag = frequencyData[i];
+
+                // Check if current bin is a local maximum and above the threshold
+
+                if (currentMag > PEAK_THRESHOLD && currentMag > frequencyData[i - 1] && currentMag > frequencyData[i + 1]) {
+
+                    const freq = i * FREQUENCY_RESOLUTION;
+
+                    if (freq >= MIN_FREQ && freq <= MAX_FREQ) {
+
+                         // Perform Parabolic interpolation for better frequency accuracy (optional but recommended)
+
+                         const alpha = frequencyData[i-1];
+
+                         const beta = currentMag;
+
+                         const gamma = frequencyData[i+1];
+
+                         const p = 0.5 * (alpha - gamma) / (alpha - 2 * beta + gamma);
+
+                         const interpolatedFreq = (i + p) * FREQUENCY_RESOLUTION;
+
+ 
+
+                         detectedPeaks.push({
+
+                            frequency: interpolatedFreq,
+
+                            magnitude: currentMag,
+
+                            bin: i
+
+                        });
+
+                    }
+
+                }
+
+            }
+
+ 
+
+            // Sort peaks by magnitude descending to prioritize louder (and usually correct) notes
+
+            detectedPeaks.sort((a, b) => b.magnitude - a.magnitude);
+
+           
+
+            // 2. Harmonic Filtering: Keep only fundamentals
+
+            for (const peak of detectedPeaks) {
+
+                let isHarmonic = false;
+
+ 
+
+                // Check if this peak is a harmonic of an already established fundamental
+
+                for (const fund of fundamentals) {
+
+                    // Check 2nd, 3rd, 4th, 5th, 6th harmonics
+
+                    for (let n = 2; n <= 6; n++) {
+
+                        const expectedHarmonicFreq = fund * n;
+
+                       
+
+                        // Check if the current peak frequency is close to the expected harmonic frequency
+
+                        if (Math.abs(peak.frequency - expectedHarmonicFreq) / expectedHarmonicFreq < tolerance) {
+
+                            isHarmonic = true;
+
+                            break;
+
+                        }
+
+                    }
+
+                    if (isHarmonic) break;
+
+                }
+
+ 
+
+                if (!isHarmonic) {
+
+                    fundamentals.push(peak.frequency);
+
+                    if (fundamentals.length >= 6) break; // Stop after 6 notes (max guitar strings)
+
+                }
+
+            }
+
+ 
+
+            // Final sort by frequency for a logical list
+
+            fundamentals.sort((a, b) => a - b);
+
+            return fundamentals;
+
+        }
+
+       
+
+        /**
+
+         * Determines the chord name from a set of detected fundamental notes.
+
+         * This is a simplified pattern matching function.
+
+         */
+
+        function getChordName(notes) {
+
+            if (notes.length === 0) return "--";
+
+ 
+
+            // Extract unique pitch classes (0=C, 1=C#... 11=B)
+
+            const pitchClasses = new Set();
+
+            notes.forEach(freq => {
+
+                const info = getNoteInfo(freq);
+
+                pitchClasses.add(info.pitchClass);
+
+            });
+
+ 
+
+            const uniquePitchClasses = Array.from(pitchClasses).sort((a, b) => a - b);
+
+            if (uniquePitchClasses.length < 2) return uniquePitchClasses.length > 0 ? NoteNames[uniquePitchClasses[0]] + ' Single Note' : "--";
+
+ 
+
+            // Transpose all notes so the lowest pitch class is the root (0)
+
+            const root = uniquePitchClasses[0];
+
+            const intervals = uniquePitchClasses.map(pc => (pc - root + 12) % 12).sort((a, b) => a - b).filter((v, i, a) => a.indexOf(v) === i);
+
+ 
+
+            const rootNote = NoteNames[root];
+
+            let quality = 'Unknown';
+
+ 
+
+            // Common 3-note chords (Triads)
+
+            if (intervals.length === 3) {
+
+                // Major: R (0), M3 (4), P5 (7)
+
+                if (intervals[1] === 4 && intervals[2] === 7) quality = 'Major';
+
+                // Minor: R (0), m3 (3), P5 (7)
+
+                else if (intervals[1] === 3 && intervals[2] === 7) quality = 'Minor';
+
+                // Diminished: R (0), m3 (3), d5 (6)
+
+                else if (intervals[1] === 3 && intervals[2] === 6) quality = 'Diminished';
+
+                // Augmented: R (0), M3 (4), A5 (8)
+
+                else if (intervals[1] === 4 && intervals[2] === 8) quality = 'Augmented';
+
+            }
+
+            // Common 4-note chords (7ths)
+
+            else if (intervals.length >= 4) {
+
+                 // Dominant 7th: R, M3, P5, m7 (10)
+
+                if (intervals.includes(4) && intervals.includes(7) && intervals.includes(10)) quality = 'Dom. 7th';
+
+                // Major 7th: R, M3, P5, M7 (11)
+
+                else if (intervals.includes(4) && intervals.includes(7) && intervals.includes(11)) quality = 'Maj 7th';
+
+                // Minor 7th: R, m3 (3), P5, m7 (10)
+
+                else if (intervals.includes(3) && intervals.includes(7) && intervals.includes(10)) quality = 'Min 7th';
+
+                // Simplified fallbacks
+
+                else if (intervals.includes(4) && intervals.includes(7)) quality = 'Major (Complex)';
+
+                else if (intervals.includes(3) && intervals.includes(7)) quality = 'Minor (Complex)';
+
+            }
+
+            // Simplified handling for open strings or power chords (R, P5, R)
+
+            else if (intervals.length === 2 && intervals[1] === 7) {
+
+                quality = 'Power Chord (Sus)';
+
+            }
+
+ 
+
+            return rootNote + ' ' + quality;
+
+        }
+
+ 
+
+        // --- Spectrum Drawing Function ---
+
+ 
+
+        function drawSpectrum() {
+
+            analyser.getByteFrequencyData(frequencyData);
+
+ 
+
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+            ctx.fillStyle = '#1e1e3f';
+
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+ 
+
+            const bufferLength = analyser.frequencyBinCount;
+
+            const barWidth = (canvasWidth / bufferLength) * 2;
+
+            let x = 0;
+
+ 
+
+            for (let i = 0; i < bufferLength; i++) {
+
+                const value = frequencyData[i];
+
+                const barHeight = value / 255 * canvasHeight;
+
+ 
+
+                // Color based on magnitude
+
+                const hue = 200 - (value / 255) * 100;
+
+                ctx.fillStyle = 'hsl(' + hue + ', 100%, 50%)';
+
+ 
+
+                ctx.fillRect(x, canvasHeight - barHeight, barWidth, barHeight);
+
+ 
+
+                x += barWidth + 1;
+
+            }
+
+        }
+
+ 
+
+        // --- Main Audio Processing Loop ---
+
+ 
+
+        function updatePitch() {
+
+            // 1. Monophonic Detection (Time Domain)
+
+            analyser.getFloatTimeDomainData(timeDomainBuffer);
+
+            const pitch = autoCorrelate(timeDomainBuffer, audioContext.sampleRate);
+
+ 
+
+            // 2. Frequency Domain Visualization
+
+            drawSpectrum();
+
+           
+
+            // 3. Polyphonic Detection
+
+            let detectedFundamentals = [];
+
+            if (audioContext && audioContext.state === 'running') {
+
+                 // Only run polyphonic detection if there's enough volume (using the autoCorrelate RMS check as a proxy)
+
+                if (pitch !== 0) {
+
+                    analyser.getByteFrequencyData(frequencyData); // Ensure we have the latest frequency data
+
+                    detectedFundamentals = identifyFundamentalFrequencies(audioContext.sampleRate);
+
+                }
+
+            }
+
+ 
+
+            if (pitch === 0) {
+
+                // Silence or noise
+
+                noteNameDisplay.textContent = "--";
+
+                pitchInfoDisplay.textContent = "Silence/Noise";
+
+                centsMarker.style.left = '50%';
+
+                centsBar.style.backgroundColor = '#555';
+
+                notesOutput.textContent = "Notes Detected: --";
+
+                chordOutput.textContent = "CHORD: --";
+
+                noteNameDisplay.style.textShadow = '0 0 15px rgba(100, 200, 255, 0.5)';
+
+ 
+
+            } else {
+
+                // Monophonic Pitch Detected
+
+                const noteInfo = getNoteInfo(pitch);
+
+                const noteName = noteInfo.note.substring(0, noteInfo.note.length - 1);
+
+                const octave = noteInfo.note.substring(noteInfo.note.length - 1);
+
+                const cents = noteInfo.cents;
+
+ 
+
+                // Update Monophonic Display
+
+                noteNameDisplay.innerHTML = `<span class="text-9xl">${noteName}</span><span class="text-4xl align-top">${octave}</span>`;
+
+                pitchInfoDisplay.textContent = `${pitch.toFixed(2)} Hz (Monophonic)`;
+
+ 
+
+                // Update Cent Deviation Visualizer
+
+                const deviation = Math.min(50, Math.max(-50, cents));
+
+                const markerPosition = (deviation + 50) / 100;
+
+                centsMarker.style.left = `${markerPosition * 100}%`;
+
+ 
+
+                let barColor = '#f87171';
+
+                let shadowColor = 'rgba(100, 200, 255, 0.5)';
+
+                if (Math.abs(deviation) < 10) {
+
+                    barColor = '#34d399';
+
+                    shadowColor = 'rgba(52, 211, 153, 0.9)';
+
+                } else if (Math.abs(deviation) < 25) {
+
+                    barColor = '#facc15';
+
+                    shadowColor = 'rgba(250, 202, 24, 0.5)';
+
+                }
+
+ 
+
+                centsBar.style.backgroundColor = barColor;
+
+                noteNameDisplay.style.textShadow = `0 0 15px ${shadowColor}`;
+
+ 
+
+                if (deviation < 0) {
+
+                    centsBar.style.width = `${50 + deviation}%`;
+
+                    centsBar.style.marginLeft = '0';
+
+                } else {
+
+                    centsBar.style.width = `${deviation}%`;
+
+                    centsBar.style.marginLeft = `${50}%`;
+
+                }
+
+ 
+
+                // Update Polyphonic Chord Output
+
+                if (detectedFundamentals.length > 0) {
+
+                    const notes = detectedFundamentals.map(f => getNoteInfo(f).note).join(', ');
+
+                    notesOutput.textContent = `Notes Detected: ${notes}`;
+
+                    chordOutput.textContent = `CHORD: ${getChordName(detectedFundamentals)}`;
+
+                } else {
+
+                    notesOutput.textContent = "Notes Detected: --";
+
+                    chordOutput.textContent = "CHORD: Single Note";
+
+                }
+
+            }
+
+ 
+
+            // Loop: schedule the next update
+
+            rafId = window.requestAnimationFrame(updatePitch);
+
+        }
+
+ 
+
+        // --- Event Handlers ---
+
+ 
+
+        async function startListening() {
+
+            if (audioContext && audioContext.state === 'running') return;
+
+ 
+
+            try {
+
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+                if (audioContext.state === 'suspended') {
+
+                    await audioContext.resume();
+
+                }
+
+ 
+
+                analyser = audioContext.createAnalyser();
+
+                analyser.fftSize = FFT_SIZE;
+
+                timeDomainBuffer = new Float32Array(analyser.fftSize);
+
+                frequencyData = new Uint8Array(analyser.frequencyBinCount);
+
+               
+
+                // Calculate frequency resolution (Hz per bin) once
+
+                window.FREQUENCY_RESOLUTION = audioContext.sampleRate / analyser.fftSize;
+
+ 
+
+                // Set canvas size dynamically
+
+                canvas.width = document.querySelector('.tuner-container').clientWidth;
+
+ 
+
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+                mediaStreamSource = audioContext.createMediaStreamSource(stream);
+
+                mediaStreamSource.connect(analyser);
+
+ 
+
+                statusMessage.classList.add('hidden');
+
+                startButton.classList.add('hidden');
+
+                stopButton.classList.remove('hidden');
+
+                noteNameDisplay.textContent = '...';
+
+                pitchInfoDisplay.textContent = 'Listening...';
+
+                notesOutput.textContent = "Notes Detected: --";
+
+                chordOutput.textContent = "CHORD: --";
+
+ 
+
+                rafId = window.requestAnimationFrame(updatePitch);
+
+ 
+
+            } catch (err) {
+
+                console.error('Error accessing microphone:', err);
+
+                statusMessage.textContent = 'Error: Check microphone permissions.';
+
+                statusMessage.classList.remove('hidden');
+
+                startButton.classList.remove('hidden');
+
+                stopButton.classList.add('hidden');
+
+            }
+
+        }
+
+ 
+
+        function stopListening() {
+
+            if (rafId) {
+
+                window.cancelAnimationFrame(rafId);
+
+                rafId = null;
+
+            }
+
+ 
+
+            if (mediaStreamSource) {
+
+                const tracks = mediaStreamSource.mediaStream.getTracks();
+
+                tracks.forEach(track => track.stop());
+
+                mediaStreamSource.disconnect();
+
+                mediaStreamSource = null;
+
+            }
+
+ 
+
+            if (audioContext) {
+
+                audioContext.close();
+
+                audioContext = null;
+
+            }
+
+ 
+
+            // Clear Canvas and Reset UI
+
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+            noteNameDisplay.textContent = "--";
+
+            pitchInfoDisplay.textContent = "Stopped";
+
+            notesOutput.textContent = "Notes Detected: --";
+
+            chordOutput.textContent = "CHORD: --";
+
+            statusMessage.textContent = 'Awaiting Audio Input...';
+
+            statusMessage.classList.remove('hidden');
+
+            startButton.classList.remove('hidden');
+
+            stopButton.classList.add('hidden');
+
+        }
+
+ 
+
+        // Attach event listeners
+
+        startButton.addEventListener('click', startListening);
+
+        stopButton.addEventListener('click', stopListening);
+
+ 
+
+        // Ensure canvas width is correct on load
+
+        window.addEventListener('load', () => {
+
+            canvas.width = document.querySelector('.tuner-container').clientWidth;
+
+        });
+
+        window.addEventListener('resize', () => {
+
+             canvas.width = document.querySelector('.tuner-container').clientWidth;
+
+        });
+
+ 
+
+        window.addEventListener('beforeunload', stopListening);
+
+    </script>
+
+</body>
+
+</html>
+
+ 
